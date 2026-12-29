@@ -7,7 +7,6 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
-import java.util.Arrays;
 import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.Callable;
@@ -163,10 +162,9 @@ class ReliabilityIT {
     var pool = Executors.newSingleThreadExecutor();
     try {
       var execution = pool.submit(() -> executor.executeNext("worker-timeout"));
-      await(() -> !childHandles().isEmpty(), Duration.ofSeconds(5));
-      var handles = childHandles();
+      var child = awaitChild();
       assertTrue(execution.get(10, TimeUnit.SECONDS));
-      assertTrue(handles.stream().noneMatch(ProcessHandle::isAlive));
+      assertFalse(child.isAlive());
       assertEquals(0, children.activeChildren());
       assertEquals("failed", repository.get(id).state());
       assertEquals("timeout", repository.attempts(id).getFirst().errorCategory());
@@ -189,13 +187,12 @@ class ReliabilityIT {
     var pool = Executors.newSingleThreadExecutor();
     try {
       var execution = pool.submit(() -> executor.executeNext("worker-cancel"));
-      await(() -> !childHandles().isEmpty(), Duration.ofSeconds(5));
-      var handles = childHandles();
+      var child = awaitChild();
       var response = http.postForEntity("/workflows/" + id + "/cancel", null, WorkflowView.class);
       assertEquals(200, response.getStatusCode().value());
       assertEquals("cancelled", response.getBody().state());
       assertTrue(execution.get(10, TimeUnit.SECONDS));
-      assertTrue(handles.stream().noneMatch(ProcessHandle::isAlive));
+      assertFalse(child.isAlive());
       assertEquals(
           List.of("succeeded", "cancelled", "cancelled"),
           repository.get(id).tasks().stream().map(TaskView::state).toList());
@@ -392,14 +389,17 @@ class ReliabilityIT {
         id);
   }
 
-  private List<ProcessHandle> childHandles() {
-    return ProcessHandle.current()
-        .descendants()
-        .filter(
-            handle ->
-                Arrays.asList(handle.info().arguments().orElse(new String[0]))
-                    .contains("--app.mode=child"))
-        .toList();
+  private ProcessHandle awaitChild() throws InterruptedException {
+    long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
+    do {
+      var handles = ProcessHandle.current().children().toList();
+      if (!handles.isEmpty()) {
+        assertEquals(1, handles.size(), "Expected one direct child JVM.");
+        return handles.getFirst();
+      }
+      Thread.sleep(20);
+    } while (System.nanoTime() < deadline);
+    return fail("Task child JVM did not become visible before deadline.");
   }
 
   private void await(BooleanSupplier condition, Duration timeout) throws InterruptedException {

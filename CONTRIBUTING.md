@@ -20,6 +20,9 @@ node --test scripts/benchmark.test.mjs
 
 Use focused test selectors while iterating, then run the relevant checks before submitting.
 PostgreSQL integration tests must use real PostgreSQL, not H2 or SQLite.
+Child lifecycle tests must retain the direct child process handle for exit assertions.
+Do not identify children through optional command-line metadata: Linux may omit arguments
+when the test classpath exceeds its inspection buffer.
 
 ## Change expectations
 
