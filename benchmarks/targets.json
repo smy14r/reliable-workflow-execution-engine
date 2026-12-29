@@ -1,0 +1,89 @@
+{
+  "schemaVersion": 1,
+  "status": "recorded",
+  "recordedAt": "2026-12-29T10:50:41.054Z",
+  "source": {
+    "file": "pilot.json",
+    "project": "wf-bench-63fb00cf-bb5e-49c6-83c8-33ed8643996e",
+    "image": "sha256:3544fa43312703d9f5db31b38997eda5b0b0a86efb29f5ca1e56d452d0dffd36",
+    "pilotWorkflowsPerRun": 6
+  },
+  "finalWorkflowsPerRun": 30,
+  "method": {
+    "throughput": "At least 70% of pilot throughput; floored to 0.001 workflows/s",
+    "latency": "Pilot p95 multiplied by final/pilot batch ratio (5), with 50% headroom and 500ms polling allowance",
+    "recovery": "1.5 times measured pilot recovery, capped at 15000ms; accounts for 5s lease, 3s replay delay, restart/startup/polling",
+    "correctness": "Exactly one durable effect; zero duplicate effects; 2-3 recovery attempts; zero extra workload attempts; snapshot begins and ends with active workflows",
+    "additionalVerification": "First recovery attempt must have errorCategory lease_expired, checked in retained history"
+  },
+  "thresholds": {
+    "runs.0.throughputWorkflowsPerSecond": {
+      "min": 0.316
+    },
+    "runs.0.completion.p95Millis": {
+      "max": 98915
+    },
+    "runs.0.queueWait.p95Millis": {
+      "max": 92608
+    },
+    "runs.0.duplicateAttempts": {
+      "max": 0
+    },
+    "runs.0.snapshots.1.activeWorkflowsAtStart": {
+      "min": 1
+    },
+    "runs.0.snapshots.1.activeWorkflowsAtEnd": {
+      "min": 1
+    },
+    "runs.1.throughputWorkflowsPerSecond": {
+      "min": 0.561
+    },
+    "runs.1.completion.p95Millis": {
+      "max": 55348
+    },
+    "runs.1.queueWait.p95Millis": {
+      "max": 48875
+    },
+    "runs.1.duplicateAttempts": {
+      "max": 0
+    },
+    "runs.1.snapshots.1.activeWorkflowsAtStart": {
+      "min": 1
+    },
+    "runs.1.snapshots.1.activeWorkflowsAtEnd": {
+      "min": 1
+    },
+    "runs.2.throughputWorkflowsPerSecond": {
+      "min": 0.625
+    },
+    "runs.2.completion.p95Millis": {
+      "max": 49940
+    },
+    "runs.2.queueWait.p95Millis": {
+      "max": 44743
+    },
+    "runs.2.duplicateAttempts": {
+      "max": 0
+    },
+    "runs.2.snapshots.1.activeWorkflowsAtStart": {
+      "min": 1
+    },
+    "runs.2.snapshots.1.activeWorkflowsAtEnd": {
+      "min": 1
+    },
+    "recovery.recoveryMillis": {
+      "max": 13646
+    },
+    "recovery.effects": {
+      "min": 1,
+      "max": 1
+    },
+    "recovery.duplicateEffects": {
+      "max": 0
+    },
+    "recovery.attempts": {
+      "min": 2,
+      "max": 3
+    }
+  }
+}

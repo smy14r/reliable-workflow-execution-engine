@@ -1,0 +1,40 @@
+services:
+  postgres:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_DB: workflow
+      POSTGRES_USER: workflow
+      POSTGRES_PASSWORD: local-demo-only
+    ports:
+      - "127.0.0.1:${WORKFLOW_DB_PORT:-5432}:5432"
+    volumes:
+      - workflow-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U workflow -d workflow"]
+      interval: 2s
+      timeout: 3s
+      retries: 20
+  api:
+    build: .
+    environment:
+      WORKFLOW_DB_URL: jdbc:postgresql://postgres:5432/workflow
+      WORKFLOW_BIND_ADDRESS: 0.0.0.0
+    ports:
+      - "127.0.0.1:${WORKFLOW_API_PORT:-8080}:8080"
+    depends_on:
+      postgres:
+        condition: service_healthy
+  worker:
+    build: .
+    command: ["--app.mode=worker"]
+    environment:
+      WORKFLOW_DB_URL: jdbc:postgresql://postgres:5432/workflow
+      WORKFLOW_WORKER_METRICS_BIND: 0.0.0.0
+    ports:
+      - "127.0.0.1:${WORKFLOW_WORKER_PORT:-0}:9091"
+    stop_grace_period: 10s
+    depends_on:
+      postgres:
+        condition: service_healthy
+volumes:
+  workflow-data:
