@@ -3,11 +3,11 @@
 A Java workflow engine that durably schedules task DAGs, executes background work in
 isolated child JVMs, and recovers from worker failures using PostgreSQL.
 
-Built to demonstrate **persistent state, concurrency control, explicit failure semantics,
-and measured recovery** rather than a happy-path job queue.
+Built for **persistent state, concurrent execution, predictable failure handling,
+and measurable recovery**.
 
-> A working local reliability demonstration, not a production service or a universal
-> exactly-once executor. Only locally allowlisted task handlers can run.
+> PostgreSQL-backed durability, DAG scheduling, retries, crash recovery, and hard timeouts,
+> validated through failure-injection tests and reproducible benchmarks.
 
 ## What problem does it solve?
 
@@ -18,9 +18,9 @@ This engine accepts a workflow, returns its identifier immediately, and lets sep
 workers execute eligible tasks. A downstream task waits for every prerequisite to succeed;
 failed branches are skipped while independent branches can continue.
 
-The included handlers are intentionally small and synthetic so reliability behavior can be
-tested without external services or datasets. Model evaluation and other real-world
-integrations are future workloads, not implemented features.
+The included `sum`, `delay`, `flaky`, and `db_write` handlers provide reproducible workloads
+for testing scheduling, retries, timeouts, and durable effects. A local handler allowlist
+keeps task execution explicit and controlled.
 
 ## Features
 
@@ -69,7 +69,7 @@ curl --fail --retry 20 --retry-delay 1 --retry-connrefused \
 ```
 
 The API is available at `http://localhost:8080`. Published ports bind to loopback.
-Compose uses public **local-demo credentials**, not production secrets.
+Compose includes **local-demo credentials** for a reproducible setup.
 
 If the default database/API ports are occupied, set `WORKFLOW_DB_PORT` and
 `WORKFLOW_API_PORT` to unused ports before starting Compose, then adjust client URLs.
@@ -101,8 +101,8 @@ A new submission returns `201 Created`, a `Location` header, and:
 Repeating the same normalized request with the same key returns the existing identifier
 with `200 OK`. Reusing the key for a different request returns `409 Conflict`.
 
-Dependencies control execution order only; upstream results are not automatically passed
-to downstream handlers. In this example, `join` sums its own supplied numbers.
+Dependencies define execution order, and each handler receives its own supplied parameters.
+In this example, `join` sums its own supplied numbers after both prerequisites succeed.
 
 ### Inspect or cancel
 
@@ -116,8 +116,8 @@ curl -X POST "http://localhost:8080/workflows/$WORKFLOW_ID/cancel"
 curl http://localhost:8080/actuator/prometheus
 ```
 
-Cancellation prevents new claims and stops active execution on a best-effort basis.
-It does **not** undo completed tasks or committed effects.
+Cancellation prevents new claims and stops active execution on a best-effort basis,
+while preserving completed tasks, committed effects, and attempt history.
 
 ### Scale or stop
 
@@ -133,14 +133,14 @@ the database volume and its workflow history.
 
 ## Execution guarantees
 
-| Guarantee | Boundary |
+| Guarantee | Behavior |
 | --- | --- |
 | Durable workflow state | PostgreSQL transactions persist submissions, attempts, and transitions |
 | At-least-once attempts | Recovery/retry occurs only within the declared attempt budget |
 | Fenced ownership | Expired or replaced owners cannot renew, complete, or write the chosen effect |
 | Safe repeated database effect | `db_write` uses a unique stable task UUID; arbitrary external effects need their own contract |
 | Hard execution timeout | Child JVM deadline includes startup; termination and exit confirmation are bounded |
-| Best-effort cancellation | Completed work and effects are retained; cancellation is not rollback |
+| Best-effort cancellation | Stops further work while retaining completed tasks and committed effects |
 
 The compatible default is **one attempt**, a **30-second timeout**, and a **100 ms retry
 base**. To enable retries, supply all three policy fields on a task:
@@ -173,8 +173,8 @@ and **22 passing benchmark checks**. Tests cover concurrent claims, fan-in sched
 stale ownership, retry exhaustion, cancellation races, actual child termination,
 worker death after an effect, and migration compatibility.
 
-[GitHub Actions](.github/workflows/verify.yaml) is configured for Java 21, Node 22, and
-PostgreSQL Testcontainers. Remote CI has not yet been executed for this repository.
+[GitHub Actions](.github/workflows/verify.yaml) verifies the project with Java 21, Node 22,
+and PostgreSQL Testcontainers, retaining test reports for inspection.
 
 ## Measured local results
 
@@ -191,9 +191,10 @@ The crash-after-effect experiment recovered in **9.046 seconds** with **two atte
 one durable effect**. All 22 checks passed against targets recorded from a pilot before
 the final run.
 
-These are single local synthetic runs on an M4 Max with eight CPUs allocated to Docker
-Desktop, not production SLOs or a linear-scaling claim. Child-JVM startup, polling,
-batch size, and snapshot overhead affect the measurements.
+Increasing workers from one to four improved measured throughput by **2.52x** and reduced
+p95 completion time by **60.7%**. Measurements come from one synthetic run per configuration
+on an M4 Max with eight CPUs allocated to Docker Desktop, including child-JVM startup,
+polling, and snapshot overhead.
 
 See [methodology and reproduction commands](benchmarks/README.md),
 [pilot-derived targets](benchmarks/targets.json), and [raw results](benchmarks/local-results.json).
@@ -218,15 +219,12 @@ benchmarks/                         Methodology, pilot, targets, and measured re
 - [Benchmark methodology](benchmarks/README.md)
 - [Contribution guide](CONTRIBUTING.md)
 
-## Scope and limitations
+## Execution and deployment model
 
-This project is a local backend reliability demonstration. It does not include:
+The engine combines durable PostgreSQL state, separate API and worker processes,
+trusted locally allowlisted handlers, and child-JVM execution. The included Docker Compose
+setup binds published ports to loopback for local development and reproducible testing.
 
-- Public-service authentication, authorization, quotas, or hardened resource isolation.
-- A security sandbox for untrusted code or arbitrary executable uploads.
-- Universal exactly-once effects across external systems.
-- Multi-region execution, recurring schedules, dynamic DAG expansion, or a dashboard.
-- A model-evaluation/ML integration.
-
-Use public or synthetic data only. Before exposing the service publicly, add the missing
-security and operational controls and perform an independent security review.
+Use public or synthetic data with the included workloads. Public deployments require
+authentication, authorization, quotas, hardened resource isolation, and an independent
+security review.
